@@ -27,7 +27,7 @@ const schema = z.object({
 
   QR_HMAC_SECRET: secret,
   PAYMENT_WEBHOOK_SECRET: secret,
-  PAYMENT_PROVIDER: z.string().default('sandbox'),
+  PAYMENT_PROVIDER: z.enum(['sandbox', 'appypay']).default('sandbox'),
   APPYPAY_BASE_URL: z.string().url().optional().or(z.literal('')),
   APPYPAY_AUTH_URL: z.string().url().optional().or(z.literal('')).transform((v) => v || undefined),
   APPYPAY_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
@@ -63,5 +63,14 @@ export function loadEnv(source = process.env) {
       .join('\n');
     throw new Error(`Configuração de ambiente inválida:\n${details}`);
   }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.PAYMENT_PROVIDER !== 'appypay') {
+    throw new Error('Em produção, configure PAYMENT_PROVIDER=appypay. Pagamentos de sandbox não são permitidos.');
+  }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.PAYMENT_PROVIDER === 'appypay' &&
+      (!parsed.data.APPYPAY_CLIENT_ID || !parsed.data.APPYPAY_CLIENT_SECRET ||
+       !parsed.data.APPYPAY_GPO_KEY || !parsed.data.APPYPAY_REF_KEY)) {
+    throw new Error('Configure credenciais e chaves GPO/REF da AppyPay antes de iniciar em produção.');
+  }
   return Object.freeze(parsed.data);
 }
+
