@@ -31,7 +31,7 @@ services:
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Configure JWT_REFRESH_SECRET}
       QR_HMAC_SECRET: ${QR_HMAC_SECRET:?Configure QR_HMAC_SECRET}
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?Configure PAYMENT_WEBHOOK_SECRET}
-      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-sandbox}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:?Configure PAYMENT_PROVIDER=appypay e as credenciais antes de iniciar em produção}
       APPYPAY_ENV: ${APPYPAY_ENV:-sandbox}
       APPYPAY_BASE_URL: ${APPYPAY_BASE_URL:-}
       APPYPAY_AUTH_URL: ${APPYPAY_AUTH_URL:-}
@@ -67,3 +67,4 @@ volumes:
 
 networks:
   palco:
+
