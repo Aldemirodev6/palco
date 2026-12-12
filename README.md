@@ -7,7 +7,7 @@ Plataforma para venda e gestão de ingressos de teatro, espetáculos e eventos c
 - Catálogo público, eventos, sessões, salas, lugares e preços.
 - Contas de clientes e equipa, com permissões por função e companhia.
 - Checkout com reserva temporária, cupões e recálculo de preços na API.
-- Pagamentos sandbox, ingressos com tokens QR assinados e scanner.
+- Pagamentos sandbox apenas em desenvolvimento; ingressos com tokens QR assinados e scanner.
 - Bilheteira presencial com caixa, numerário/POS e fecho de turno.
 - Dashboard de vendas, ocupação e exportação CSV.
 - PostgreSQL, Prisma, Docker Compose e pipeline CI.
@@ -41,7 +41,7 @@ Para entrar na gestão local, define `SEED_ADMIN_PASSWORD` no `.env` com pelo me
 1. Cria uma companhia, sala, lugares, evento, sessão e escalões de preço na gestão.
 2. Publica o evento e regista um cliente.
 3. Escolhe lugares no catálogo e conclui o checkout.
-4. Em `PAYMENT_PROVIDER=sandbox`, a transação é simulada; os ingressos surgem em **A minha conta → Os meus ingressos**.
+4. Em `PAYMENT_PROVIDER=sandbox`, a transação é simulada; os ingressos surgem em **A minha conta → Os meus ingressos**. A confirmação sandbox é recusada em produção.
 5. Usa uma conta de validador para ler o QR. HTTPS é necessário para usar a câmara fora de localhost.
 
 ## Testes e qualidade
@@ -59,7 +59,7 @@ npm run build:frontend
 
 ## Produção em Docker
 
-1. Configura `.env` com URLs públicas, segredos aleatórios, PostgreSQL e SMTP.
+1. Configura `.env` com URLs públicas, segredos aleatórios, PostgreSQL e SMTP. A produção exige `PAYMENT_PROVIDER=appypay` e credenciais AppyPay válidas; sem elas a API não inicia. O modo sandbox não pode aceitar pagamentos em produção.
 2. Cria e revê as migrações Prisma e aplica-as antes de iniciar a API.
 3. Publica atrás de um proxy HTTPS e limita o acesso externo à porta web.
 
