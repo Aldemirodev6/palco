@@ -53,7 +53,6 @@ export function createPaymentsService({ prisma, env }) {
       if (order.userId !== actor.id) throw forbidden();
       if (order.status !== 'PENDING' || (order.expiresAt && order.expiresAt <= new Date())) throw conflict('Pedido expirado ou já processado');
       if (!['sandbox', 'appypay'].includes(env.PAYMENT_PROVIDER)) throw conflict('Fornecedor de pagamentos desconhecido.');
-      if (env.PAYMENT_PROVIDER !== 'sandbox') throw conflict('O gateway configurado ainda não está ligado. Use sandbox até concluir a integração do fornecedor.');
       const existing = await prisma.payment.findFirst({ where: { orderId, status: 'INITIATED' }, orderBy: { createdAt: 'desc' } });
       if (existing) return { payment: existing, sandbox: env.PAYMENT_PROVIDER === 'sandbox' };
       const idempotencyKey = randomBytes(8).readBigUInt64BE().toString(36).toUpperCase().padStart(13, '0').slice(-15);
@@ -75,6 +74,7 @@ export function createPaymentsService({ prisma, env }) {
     },
 
     async confirmSandbox(actor, paymentId) {
+      if (env.NODE_ENV === 'production') throw forbidden('A confirmação de sandbox está desativada em produção');
       if (env.PAYMENT_PROVIDER !== 'sandbox') throw forbidden('Confirmação de sandbox desativada');
       const payment = await prisma.payment.findUnique({ where: { id: paymentId }, include: { order: true } });
       if (!payment) throw notFound('Pagamento não encontrado');
@@ -142,3 +142,4 @@ export function createPaymentsService({ prisma, env }) {
     },
   };
 }
+
