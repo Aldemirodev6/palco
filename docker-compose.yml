@@ -1,0 +1,55 @@
+# Desenvolvimento (Fase 1). Serviços de backend/frontend/proxy entram na Fase 13.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: palco-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-palco}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-palco_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-palco}
+    ports:
+      - '5432:5432'
+    volumes:
+      - palco_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-palco} -d ${POSTGRES_DB:-palco}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres_test:
+    image: postgres:16-alpine
+    container_name: palco-postgres-test
+    profiles: ['test']
+    environment:
+      POSTGRES_USER: palco_test
+      POSTGRES_PASSWORD: palco_test
+      POSTGRES_DB: palco_test
+    ports:
+      - '5433:5432'
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: palco-mailpit
+    restart: unless-stopped
+    ports:
+      - '1025:1025' # SMTP
+      - '8025:8025' # interface web: http://localhost:8025
+
+  pgadmin:
+    image: dpage/pgadmin4:8
+    container_name: palco-pgadmin
+    profiles: ['tools']
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@palco.local
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - '5050:80'
+    depends_on:
+      - postgres
+
+volumes:
+  palco_pgdata:

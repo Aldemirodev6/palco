@@ -1,0 +1,523 @@
+// PALCO — modelo de dados (Fase 3)
+// Dinheiro sempre em Kz inteiros (sem casas decimais).
+// Restrições que o Prisma não expressa (índices parciais, CHECKs) estão em prisma/sql/constraints.sql
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────── Enums ─────────────
+
+enum Role {
+  ADMIN
+  EVENT_MANAGER
+  BOX_OFFICE
+  VALIDATOR
+  CUSTOMER
+}
+
+enum EmailTokenType {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  SALES_CLOSED
+  ARCHIVED
+}
+
+enum SessionStatus {
+  SCHEDULED
+  CANCELLED
+  FINISHED
+}
+
+enum SeatType {
+  NORMAL
+  VIP
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED
+}
+
+enum OrderChannel {
+  ONLINE
+  BOX_OFFICE
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  ISSUED
+  EXPIRED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  MULTICAIXA_EXPRESS
+  REFERENCE
+  BANK_TRANSFER
+  POS_TERMINAL
+  CASH
+}
+
+enum PaymentStatus {
+  INITIATED
+  CONFIRMED
+  FAILED
+  REFUNDED
+}
+
+enum TicketStatus {
+  VALID
+  USED
+  CANCELLED
+}
+
+enum ScanResult {
+  VALID
+  ALREADY_USED
+  CANCELLED
+  NOT_FOUND
+  WRONG_SESSION
+  INVALID_SIGNATURE
+}
+
+enum CashRegisterStatus {
+  OPEN
+  CLOSED
+}
+
+// ───────────── Companhias e utilizadores ─────────────
+
+model Company {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  logoUrl     String?
+  description String?
+  email       String?
+  phone       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users         User[]
+  venues        Venue[]
+  events        Event[]
+  promotions    Promotion[]
+  orders        Order[]
+  cashRegisters CashRegister[]
+  auditLogs     AuditLog[]
+}
+
+model User {
+  id              String    @id @default(uuid())
+  companyId       String? // nulo para ADMIN da plataforma e clientes
+  name            String
+  email           String    @unique
+  phone           String?
+  passwordHash    String
+  role            Role      @default(CUSTOMER)
+  emailVerifiedAt DateTime?
+  isActive        Boolean   @default(true)
+  failedLogins    Int       @default(0)
+  lockedUntil     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  company       Company?       @relation(fields: [companyId], references: [id])
+  refreshTokens RefreshToken[]
+  emailTokens   EmailToken[]
+  customerOrders Order[]       @relation("OrderCustomer")
+  staffOrders   Order[]        @relation("OrderStaff")
+  receivedPayments Payment[]   @relation("PaymentReceiver")
+  seatHolds     SeatHold[]
+  scans         TicketScan[]
+  usedTickets   Ticket[]       @relation("TicketUsedBy")
+  cashRegisters CashRegister[]
+  auditLogs     AuditLog[]
+
+  @@index([companyId, role])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  userAgent String?
+  ip        String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model EmailToken {
+  id        String         @id @default(uuid())
+  userId    String
+  type      EmailTokenType
+  tokenHash String         @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+// ───────────── Locais e lugares ─────────────
+
+model Venue {
+  id        String   @id @default(uuid())
+  companyId String
+  name      String
+  address   String?
+  city      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
+  rooms   Room[]
+
+  @@index([companyId])
+}
+
+model Room {
+  id               String   @id @default(uuid())
+  venueId          String
+  name             String
+  capacity         Int
+  hasNumberedSeats Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  venue    Venue          @relation(fields: [venueId], references: [id])
+  seats    Seat[]
+  sessions EventSession[]
+
+  @@unique([venueId, name])
+}
+
+model Seat {
+  id       String   @id @default(uuid())
+  roomId   String
+  row      String
+  number   Int
+  type     SeatType @default(NORMAL)
+  isActive Boolean  @default(true)
+
+  room       Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  holds      SeatHold[]
+  tickets    Ticket[]
+  orderItems OrderItem[]
+
+  @@unique([roomId, row, number])
+}
+
+// ───────────── Eventos e sessões ─────────────
+
+model Category {
+  id     String  @id @default(uuid())
+  name   String
+  slug   String  @unique
+  events Event[]
+}
+
+model Event {
+  id           String      @id @default(uuid())
+  companyId    String
+  categoryId   String?
+  title        String
+  slug         String
+  synopsis     String?
+  posterUrl    String?
+  status       EventStatus @default(DRAFT)
+  salesOpenAt  DateTime?
+  salesCloseAt DateTime?
+  archivedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  company  Company        @relation(fields: [companyId], references: [id])
+  category Category?      @relation(fields: [categoryId], references: [id])
+  sessions EventSession[]
+  promotions Promotion[]
+
+  @@unique([companyId, slug])
+  @@index([status])
+}
+
+model EventSession {
+  id            String        @id @default(uuid())
+  eventId       String
+  roomId        String
+  startsAt      DateTime
+  endsAt        DateTime?
+  status        SessionStatus @default(SCHEDULED)
+  capacity      Int // cópia da capacidade da sala na criação
+  soldCount     Int           @default(0) // contador atómico (lotação livre)
+  serviceFeeBps Int           @default(0) // taxa de serviço em pontos-base (100 = 1%)
+  createdAt     DateTime      @default(now())
+
+  event      Event        @relation(fields: [eventId], references: [id])
+  room       Room         @relation(fields: [roomId], references: [id])
+  priceTiers PriceTier[]
+  holds      SeatHold[]
+  orders     Order[]
+  tickets    Ticket[]
+  scans      TicketScan[]
+
+  @@index([eventId, startsAt])
+}
+
+model PriceTier {
+  id             String    @id @default(uuid())
+  sessionId      String
+  name           String
+  seatType       SeatType? // nulo = lotação livre / qualquer lugar
+  priceKz        Int
+  isPresale      Boolean   @default(false)
+  availableFrom  DateTime?
+  availableUntil DateTime?
+  quota          Int?
+  soldCount      Int       @default(0)
+  isActive       Boolean   @default(true)
+
+  session    EventSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+  tickets    Ticket[]
+
+  @@index([sessionId])
+}
+
+model Promotion {
+  id         String       @id @default(uuid())
+  companyId  String
+  eventId    String?
+  code       String
+  type       DiscountType
+  value      Int // percentagem (1–100) ou valor fixo em Kz
+  maxUses    Int?
+  usedCount  Int          @default(0)
+  validFrom  DateTime?
+  validUntil DateTime?
+  isActive   Boolean      @default(true)
+
+  company Company @relation(fields: [companyId], references: [id])
+  event   Event?  @relation(fields: [eventId], references: [id])
+  orders  Order[]
+
+  @@unique([companyId, code])
+}
+
+// ───────────── Vendas ─────────────
+
+model SeatHold {
+  id         String    @id @default(uuid())
+  sessionId  String
+  seatId     String
+  userId     String?
+  orderId    String?
+  expiresAt  DateTime
+  releasedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  session EventSession @relation(fields: [sessionId], references: [id])
+  seat    Seat          @relation(fields: [seatId], references: [id])
+  user    User?         @relation(fields: [userId], references: [id])
+  order   Order?        @relation(fields: [orderId], references: [id])
+
+  @@index([expiresAt])
+  @@index([sessionId, seatId])
+}
+
+model Order {
+  id            String       @id @default(uuid())
+  code          String       @unique // código legível, ex.: PAL-7K2M9Q
+  companyId     String
+  sessionId     String
+  userId        String? // cliente (nulo em venda presencial anónima)
+  createdById   String? // funcionário (venda presencial)
+  cashRegisterId String?
+  promotionId   String?
+  channel       OrderChannel @default(ONLINE)
+  status        OrderStatus  @default(PENDING)
+  subtotalKz    Int
+  discountKz    Int          @default(0)
+  feeKz         Int          @default(0)
+  totalKz       Int
+  customerName  String?
+  customerEmail String?
+  customerPhone String?
+  expiresAt     DateTime?
+  paidAt        DateTime?
+  cancelledAt   DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  company      Company       @relation(fields: [companyId], references: [id])
+  session      EventSession  @relation(fields: [sessionId], references: [id])
+  customer     User?         @relation("OrderCustomer", fields: [userId], references: [id])
+  createdBy    User?         @relation("OrderStaff", fields: [createdById], references: [id])
+  cashRegister CashRegister? @relation(fields: [cashRegisterId], references: [id])
+  promotion    Promotion?    @relation(fields: [promotionId], references: [id])
+  items        OrderItem[]
+  payments     Payment[]
+  tickets      Ticket[]
+  holds        SeatHold[]
+
+  @@index([userId])
+  @@index([companyId, status])
+  @@index([status, expiresAt])
+}
+
+model OrderItem {
+  id          String  @id @default(uuid())
+  orderId     String
+  priceTierId String
+  seatId      String?
+  quantity    Int     @default(1)
+  unitPriceKz Int
+
+  order     Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  priceTier PriceTier @relation(fields: [priceTierId], references: [id])
+  seat      Seat?     @relation(fields: [seatId], references: [id])
+  tickets   Ticket[]
+
+  @@index([orderId])
+}
+
+model Payment {
+  id               String        @id @default(uuid())
+  orderId          String
+  method           PaymentMethod
+  status           PaymentStatus @default(INITIATED)
+  amountKz         Int
+  provider         String?
+  providerRef      String?
+  reference        String? // referência de pagamento (quando suportada)
+  idempotencyKey   String        @unique
+  receivedById     String? // funcionário (pagamento presencial)
+  confirmedAt      DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  order      Order @relation(fields: [orderId], references: [id])
+  receivedBy User? @relation("PaymentReceiver", fields: [receivedById], references: [id])
+
+  @@unique([provider, providerRef])
+  @@index([orderId])
+}
+
+// Registo de webhooks recebidos; (provider, eventId) único => idempotência.
+model PaymentEvent {
+  id             String    @id @default(uuid())
+  provider       String
+  eventId        String
+  signatureValid Boolean
+  payload        Json
+  processedAt    DateTime?
+  receivedAt     DateTime  @default(now())
+
+  @@unique([provider, eventId])
+}
+
+// ───────────── Ingressos e validação ─────────────
+
+model Ticket {
+  id          String       @id @default(uuid())
+  code        String       @unique // identificador aleatório público (vai no QR, assinado)
+  orderId     String
+  orderItemId String
+  sessionId   String
+  seatId      String?
+  priceTierId String
+  status      TicketStatus @default(VALID)
+  holderName  String?
+  issuedAt    DateTime     @default(now())
+  usedAt      DateTime?
+  usedById    String?
+  cancelledAt DateTime?
+
+  order     Order        @relation(fields: [orderId], references: [id])
+  orderItem OrderItem    @relation(fields: [orderItemId], references: [id])
+  session   EventSession @relation(fields: [sessionId], references: [id])
+  seat      Seat?        @relation(fields: [seatId], references: [id])
+  priceTier PriceTier    @relation(fields: [priceTierId], references: [id])
+  usedBy    User?        @relation("TicketUsedBy", fields: [usedById], references: [id])
+  scans     TicketScan[]
+
+  @@index([sessionId, status])
+  @@index([orderId])
+}
+
+model TicketScan {
+  id          String     @id @default(uuid())
+  ticketId    String?
+  sessionId   String?
+  validatorId String
+  scannedCode String
+  result      ScanResult
+  device      String?
+  scannedAt   DateTime   @default(now())
+
+  ticket    Ticket?       @relation(fields: [ticketId], references: [id])
+  session   EventSession? @relation(fields: [sessionId], references: [id])
+  validator User          @relation(fields: [validatorId], references: [id])
+
+  @@index([ticketId])
+  @@index([sessionId, scannedAt])
+}
+
+// ───────────── Bilheteira e auditoria ─────────────
+
+model CashRegister {
+  id             String             @id @default(uuid())
+  companyId      String
+  userId         String
+  status         CashRegisterStatus @default(OPEN)
+  openingFloatKz Int                @default(0)
+  expectedKz     Int?
+  countedKz      Int?
+  notes          String?
+  openedAt       DateTime           @default(now())
+  closedAt       DateTime?
+
+  company Company @relation(fields: [companyId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+  orders  Order[]
+
+  @@index([companyId, status])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  companyId String?
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  user    User?    @relation(fields: [userId], references: [id])
+  company Company? @relation(fields: [companyId], references: [id])
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
